@@ -4,11 +4,13 @@ const UA = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15
 const D = 'sales/fixtures/raw'; mkdirSync(D, { recursive: true });
 const disc = encodeURIComponent('1,2,3,4,5,6,10,11,15,16,18,100,103,109,113,114,115,126,101,108,110,111,104,105,106,112');
 const jobs = {
-  'tus-katalog.html': 'https://www.tus.si/aktualno/akcijska-ponudba/aktualno-iz-kataloga/',
-  'tus-katalog-p2.html': 'https://www.tus.si/aktualno/akcijska-ponudba/aktualno-iz-kataloga/page/2/',
-  'tus-vec.html': 'https://www.tus.si/aktualno/akcijska-ponudba/vec-je-ceneje/',
-  'tus-klub50.html': 'https://www.tus.si/aktualno/akcijska-ponudba/tus-klub-50/',
-  'mercator-100.json': `https://mercatoronline.si/products/browseProducts/getProducts?limit=100&offset=4200&filterData%5Bdiscounts%5D=${disc}`,
+  'mercator-o1.json': `https://mercatoronline.si/products/browseProducts/getProducts?limit=40&offset=1&filterData%5Bdiscounts%5D=${disc}`,
+  'mercator-o40.json': `https://mercatoronline.si/products/browseProducts/getProducts?limit=40&offset=40&filterData%5Bdiscounts%5D=${disc}`,
+  'mercator-o60.json': `https://mercatoronline.si/products/browseProducts/getProducts?limit=40&offset=60&filterData%5Bdiscounts%5D=${disc}`,
+  'mercator-o105.json': `https://mercatoronline.si/products/browseProducts/getProducts?limit=40&offset=105&filterData%5Bdiscounts%5D=${disc}`,
+  'mercator-l100.json': `https://mercatoronline.si/products/browseProducts/getProducts?limit=100&offset=0&filterData%5Bdiscounts%5D=${disc}`,
+  'tus-katalog-p9.html': 'https://www.tus.si/aktualno/akcijska-ponudba/aktualno-iz-kataloga/page/9/',
+  'tus-katalog-p40.html': 'https://www.tus.si/aktualno/akcijska-ponudba/aktualno-iz-kataloga/page/40/',
 };
 for (const [f, u] of Object.entries(jobs)) {
   try {
