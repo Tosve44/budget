@@ -14,15 +14,13 @@ jobs:
       - run: node sales/probe.mjs
         env:
           URLS: >-
-            https://www.lidl.si/q/api/search?assortment=SI&locale=sl_SI&version=v2.0.0&q=mleko|"items":
-            https://www.lidl.si/q/api/search?assortment=SI&locale=sl_SI&version=v2.0.0&sort=percentageDiscount-desc&fetchsize=5|"numFound"
-            https://www.lidl.si/c/super-ponudba-od-ponedeljka/a10107139|price
-            https://mercatoronline.si/products/browseProducts/getProducts?limit=3&offset=0|"products":
-            https://mercatoronline.si/products/browseProducts/getProducts?limit=3&offset=0&filterData%5Bdiscounts%5D=1%2C2%2C3%2C4%2C5%2C6%2C10%2C11%2C15%2C16%2C18%2C100%2C103|"products":
-            https://www.tus.si/wp-json/wc/store/v1/products?per_page=2|[
-            https://www.tus.si/aktualno/akcijska-ponudba/|cena
-            https://www.hofer.si/ https://www.hofer.si/sitemap_products.xml
-            https://www.hofer.si/sl/ponudba.html https://www.hofer.si/ponudba
-            https://api.hofer.si/v3/product-search?currency=EUR&serviceType=walk-in&q=mleko&limit=2
-            https://online.spar.si/search?name=mleko|priceBeforeDiscount
-            https://online.spar.si/search?name=mleko|"price"
+            https://api.hofer.si/v3/product-search?currency=EUR&serviceType=walk-in&q=mleko&limit=12|"data"
+            https://www.hofer.si/posebna-ponudba/2026-11-30|"price
+            https://www.hofer.si/posebna-ponudba/2026-11-30|v3/
+            https://www.hofer.si/izdelki/pregled-posebne-ponudbe/k/1588161418378530|v3/
+            https://online.spar.si/search?name=mleko|price\"
+            https://online.spar.si/search?name=mleko|akcij
+            https://online.spar.si/search?name=mleko|graphql
+            https://online.spar.si/|akcij
+            https://www.tus.si/aktualno/akcijska-ponudba/|page-numbers
+            https://www.tus.si/aktualno/akcijska-ponudba/|velja
