@@ -2,25 +2,21 @@ name: Sales probe (temporary)
 on:
   push:
     branches: [claude/project-thread-3h3bgw]
-    paths: [sales/**, .github/workflows/sales-probe.yml]
+    paths: [sales/capture.mjs, .github/workflows/sales-probe.yml]
+permissions:
+  contents: write
 jobs:
-  probe:
+  capture:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 22 }
-      - run: node sales/probe.mjs
-        env:
-          URLS: >-
-            https://api.hofer.si/v3/product-search?currency=EUR&serviceType=walk-in&q=mleko&limit=12|"data"
-            https://www.hofer.si/posebna-ponudba/2026-11-30|"price
-            https://www.hofer.si/posebna-ponudba/2026-11-30|v3/
-            https://www.hofer.si/izdelki/pregled-posebne-ponudbe/k/1588161418378530|v3/
-            https://online.spar.si/search?name=mleko|price\"
-            https://online.spar.si/search?name=mleko|akcij
-            https://online.spar.si/search?name=mleko|graphql
-            https://online.spar.si/|akcij
-            https://www.tus.si/aktualno/akcijska-ponudba/|page-numbers
-            https://www.tus.si/aktualno/akcijska-ponudba/|velja
+      - run: node sales/capture.mjs
+      - name: Save the raw responses on this branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add sales/fixtures/raw
+          git commit -m "Raw store responses for parser tests [skip ci]" && git push || echo "nothing new"
