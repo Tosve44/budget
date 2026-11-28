@@ -60,7 +60,12 @@ jobs:
           WEB_APP_DIR: ${{ github.workspace }}
           NODE_MODULES_DIR: /tmp/budget-test-backend/node_modules
           ICON_COLUMN: 'yes'
-        run: flutter test test/sync_test.dart test/sales_test.dart
+        run: flutter test test/sync_test.dart
+      # On its own: the sync tests make the test server drop connections on purpose.
+      - name: Sale alerts watch list against the test server
+        env:
+          SUPABASE_TEST_URL: http://localhost:54321
+        run: flutter test test/sales_test.dart
       - name: Sync tests again on a database from before category icons
         env:
           SUPABASE_TEST_URL: http://localhost:54321
