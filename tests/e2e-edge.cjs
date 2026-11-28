@@ -408,7 +408,7 @@ let KEY;
       // Safari's page zoom / Larger Text makes the page behave like a narrower screen.
       const { p: q, ctx: c2 } = await phone('iPhone 13', { viewport: { width: Math.round(dev.viewport.width / scale), height: Math.round(dev.viewport.height / scale) }, deviceScaleFactor: dev.deviceScaleFactor * scale });
       const problems = [];
-      for (const t of ['personal', 'house', 'prices', 'settings']) {
+      for (const t of ['personal', 'house', 'prices', 'sales', 'settings']) {
         await tab(q, t);
         if (await q.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) problems.push(`sideways scroll on ${t}`);
         const clipped = await q.$$eval('button, .tx-cat, .cat-name, .stat .val, h1, .big', (els) => els.filter((e) => e.offsetParent && e.scrollWidth > e.clientWidth + 2 && getComputedStyle(e).textOverflow !== 'ellipsis').map((e) => (e.id || e.textContent).trim().slice(0, 20)));

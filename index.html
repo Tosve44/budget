@@ -38,10 +38,11 @@
   <button class="fab" id="addBtn" aria-label="Add expense or income">+</button>
 
   <nav class="tabbar" aria-label="Spaces">
-    <button data-tab="personal" class="active"><span class="tab-ico">●</span>Personal</button>
-    <button data-tab="house"><span class="tab-ico">⌂</span>House</button>
-    <button data-tab="prices"><span class="tab-ico">↗</span>Prices</button>
-    <button data-tab="settings"><span class="tab-ico">⚙</span>Settings</button>
+    <button data-tab="personal" class="active" aria-label="Personal"><span class="tab-ico" aria-hidden="true">●</span><span class="tab-label">Personal</span></button>
+    <button data-tab="house" aria-label="House"><span class="tab-ico" aria-hidden="true">⌂</span><span class="tab-label">House</span></button>
+    <button data-tab="prices" aria-label="Prices"><span class="tab-ico" aria-hidden="true">↗</span><span class="tab-label">Prices</span></button>
+    <button data-tab="sales" aria-label="Sales"><span class="tab-ico" aria-hidden="true">%</span><span class="tab-label">Sales</span></button>
+    <button data-tab="settings" aria-label="Settings"><span class="tab-ico" aria-hidden="true">⚙</span><span class="tab-label">Settings</span></button>
   </nav>
 
   <dialog id="sheet" class="sheet"></dialog>
