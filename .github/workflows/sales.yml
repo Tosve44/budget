@@ -13,7 +13,7 @@ on:
     - cron: "15 4 * * *"   # 05:15 in Slovenia in winter, 06:15 in summer
   workflow_dispatch:
   push:
-    branches: [main, claude/project-thread-3h3bgw]
+    branches: [main]
     paths: ["sales/**", "supabase/migrations/**", "tests/backend/fake-supabase.cjs", ".github/workflows/sales.yml"]
   pull_request:
     paths: ["sales/**", "supabase/migrations/**", "tests/backend/fake-supabase.cjs", ".github/workflows/sales.yml"]
