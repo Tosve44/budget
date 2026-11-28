@@ -14,9 +14,15 @@ jobs:
       - run: node sales/probe.mjs
         env:
           URLS: >-
-            https://www.lidl.si/robots.txt https://www.hofer.si/robots.txt https://www.spar.si/robots.txt https://online.spar.si/robots.txt
-            https://mercatoronline.si/robots.txt https://www.tus.si/robots.txt
-            https://www.lidl.si/ https://www.lidl.si/q/api/search?assortment=SI&locale=sl_SI&version=v2.0.0&q=mleko
-            https://www.hofer.si/sl/ https://www.spar.si/ https://online.spar.si/search?name=mleko
-            https://mercatoronline.si/ https://mercatoronline.si/products/browseProducts/getProducts?limit=5&offset=0&filterData%5Bdiscounts%5D=1
-            https://www.tus.si/ https://www.tus.si/wp-json/
+            https://www.lidl.si/q/api/search?assortment=SI&locale=sl_SI&version=v2.0.0&q=mleko|"items":
+            https://www.lidl.si/q/api/search?assortment=SI&locale=sl_SI&version=v2.0.0&sort=percentageDiscount-desc&fetchsize=5|"numFound"
+            https://www.lidl.si/c/super-ponudba-od-ponedeljka/a10107139|price
+            https://mercatoronline.si/products/browseProducts/getProducts?limit=3&offset=0|"products":
+            https://mercatoronline.si/products/browseProducts/getProducts?limit=3&offset=0&filterData%5Bdiscounts%5D=1%2C2%2C3%2C4%2C5%2C6%2C10%2C11%2C15%2C16%2C18%2C100%2C103|"products":
+            https://www.tus.si/wp-json/wc/store/v1/products?per_page=2|[
+            https://www.tus.si/aktualno/akcijska-ponudba/|cena
+            https://www.hofer.si/ https://www.hofer.si/sitemap_products.xml
+            https://www.hofer.si/sl/ponudba.html https://www.hofer.si/ponudba
+            https://api.hofer.si/v3/product-search?currency=EUR&serviceType=walk-in&q=mleko&limit=2
+            https://online.spar.si/search?name=mleko|priceBeforeDiscount
+            https://online.spar.si/search?name=mleko|"price"
