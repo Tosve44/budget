@@ -1,0 +1,22 @@
+name: Sales probe (temporary)
+on:
+  push:
+    branches: [claude/project-thread-3h3bgw]
+    paths: [sales/**, .github/workflows/sales-probe.yml]
+jobs:
+  probe:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node sales/probe.mjs
+        env:
+          URLS: >-
+            https://www.lidl.si/robots.txt https://www.hofer.si/robots.txt https://www.spar.si/robots.txt https://online.spar.si/robots.txt
+            https://mercatoronline.si/robots.txt https://www.tus.si/robots.txt
+            https://www.lidl.si/ https://www.lidl.si/q/api/search?assortment=SI&locale=sl_SI&version=v2.0.0&q=mleko
+            https://www.hofer.si/sl/ https://www.spar.si/ https://online.spar.si/search?name=mleko
+            https://mercatoronline.si/ https://mercatoronline.si/products/browseProducts/getProducts?limit=5&offset=0&filterData%5Bdiscounts%5D=1
+            https://www.tus.si/ https://www.tus.si/wp-json/
