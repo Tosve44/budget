@@ -1,0 +1,8 @@
+{
+  "name": "budget-sales",
+  "private": true,
+  "type": "module",
+  "description": "Daily job: reads shop offers and sends sale alerts. See README.md.",
+  "scripts": { "test": "node --test test/*.test.mjs" },
+  "dependencies": { "web-push": "3.6.7" }
+}

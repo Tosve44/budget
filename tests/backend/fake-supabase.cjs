@@ -39,6 +39,8 @@ function verify(token) {
   return payload;
 }
 const ANON_KEY = sign({ role: 'anon', iss: 'fake-supabase' });
+// Like Supabase's secret key: skips row level security. Only the daily sales job uses it.
+const SERVICE_KEY = sign({ role: 'service_role', iss: 'fake-supabase' });
 
 function session(user) {
   const exp = Math.floor(Date.now() / 1000) + 3600;
@@ -74,7 +76,7 @@ async function asRole(claims, fn) {
   const c = await pool.connect();
   try {
     await c.query('begin');
-    await c.query(`set local role ${claims.role === 'authenticated' ? 'authenticated' : 'anon'}`);
+    await c.query(`set local role ${['authenticated', 'service_role'].includes(claims.role) ? claims.role : 'anon'}`);
     await c.query("select set_config('request.jwt.claims', $1, true)", [JSON.stringify(claims)]);
     const out = await fn(c);
     await c.query('commit');
@@ -207,6 +209,12 @@ async function rest(req, res, url, body, claims) {
     const out = await asRole(claims, (c) => c.query(`with w as (${sql}) select coalesce(json_agg(w), '[]'::json) as j from w`, args));
     return send(res, 200, returnRep ? out.rows[0].j : undefined);
   }
+  if (req.method === 'DELETE') {
+    const where = parseFilters(params, args);
+    if (!where) return send(res, 400, { code: '21000', message: 'DELETE requires a WHERE clause' });
+    const out = await asRole(claims, (c) => c.query(`with w as (delete from ${table}${where} returning ${sel}) select coalesce(json_agg(w), '[]'::json) as j from w`, args));
+    return send(res, 200, returnRep ? out.rows[0].j : undefined);
+  }
   return send(res, 405, { message: 'method not supported' });
 }
 
@@ -293,6 +301,7 @@ const server = http.createServer(async (req, res) => {
   try {
     if (url.pathname === '/__test/faults') { Object.assign(faults, JSON.parse((await readBody(req)).toString() || '{}')); return send(res, 200, faults); }
     if (url.pathname === '/__test/anon-key') return send(res, 200, { key: ANON_KEY });
+    if (url.pathname === '/__test/service-key') return send(res, 200, { key: SERVICE_KEY });
     if (faults.delayMs) await new Promise((r) => setTimeout(r, faults.delayMs));
     if (faults.failNext > 0) { faults.failNext--; req.socket.destroy(); return; }
     const body = await readBody(req);
