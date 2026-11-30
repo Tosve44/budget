@@ -5,6 +5,7 @@ import 'package:budget/app_model.dart';
 import 'package:budget/core/models.dart';
 import 'package:budget/core/money.dart';
 import 'package:budget/core/premium.dart';
+import 'package:budget/core/sales.dart';
 import 'package:budget/main.dart';
 import 'package:budget/platform/purchases.dart';
 import 'package:budget/platform/receipt_reader.dart';
@@ -530,5 +531,53 @@ final flows = <String, Future<void> Function(WidgetTester)>{
     expect(s.currentUser.name, 'Milica');
     await tapKey(tester, 'tab.personal');
     expect(statText(tester, 'Income'), eur(200000));
+  },
+  'sale alerts: watch "kafa", see the coffee on sale, limit it to a shop, search and stop watching': (tester) async {
+    final model = await pumpApp(tester);
+    // Offers as the daily job saves them (the phone reads them from the server).
+    model.sales.showOffers(const [
+      SaleItem(id: 'mercator:1', store: 'mercator', name: 'Mleta kava Classic, Barcaffe, 1 kg', brand: 'BARCAFFE', price: 1899, oldPrice: 2399, pct: 21, validTo: '2099-12-08'),
+      SaleItem(id: 'lidl:2', store: 'lidl', name: 'Kava v zrnu', price: 699, oldPrice: 999, pct: 30, validTo: '2099-12-01'),
+      SaleItem(id: 'tus:3', store: 'tus', name: 'Kava Franck Jubilarna, 400 g', price: 449, validTo: '2020-01-01'),
+      SaleItem(id: 'hofer:4', store: 'hofer', name: 'Otroške plenice Pampers 4, 46 kosov', price: 1299, oldPrice: 1599, pct: 19, note: '2+1 gratis'),
+    ]);
+    await tapKey(tester, 'tab.sales');
+    await reveal(tester, find.text('Nothing watched yet.'));
+    await typeInto(tester, 'watchInput', 'kafa');
+    await tapKey(tester, 'watchAdd');
+    final w = model.sales.watches.single;
+    expect(w.query, 'kafa');
+    expect(w.dirty, isTrue, reason: 'waits to go to the account');
+    // Both current coffees, the bigger discount first; the one that ended is not there.
+    await reveal(tester, find.byKey(const Key('offer.lidl:2')));
+    await reveal(tester, find.byKey(const Key('offer.mercator:1')));
+    expect(find.byKey(const Key('offer.tus:3')), findsNothing);
+    await reveal(tester, find.textContaining('2 on sale'));
+    // The same word twice is refused.
+    await typeInto(tester, 'watchInput', 'Kafa');
+    await tapKey(tester, 'watchAdd');
+    expect(model.sales.watches.length, 1);
+    // Only at Mercator, and only up to 20 euros.
+    await tapKey(tester, 'watch.${w.id}');
+    await tapKey(tester, 'watch.shop.mercator');
+    await typeInto(tester, 'watch.max', '20');
+    await tapKey(tester, 'watch.save');
+    expect(w.stores, ['mercator']);
+    expect(w.maxPrice, 2000);
+    await reveal(tester, find.textContaining('1 on sale'));
+    expect(find.byKey(const Key('offer.lidl:2')), findsNothing);
+    // Search everything ("pelene" finds Slovenian "plenice") and watch it from there.
+    await typeInto(tester, 'offerSearch', 'pelene');
+    await reveal(tester, find.byKey(const Key('offer.hofer:4')));
+    await reveal(tester, find.textContaining('2+1 gratis'));
+    await tapKey(tester, 'watchThis');
+    expect(model.sales.watches.map((w) => w.query), containsAll(['kafa', 'pelene']));
+    // Stop watching: marked deleted (so other phones learn about it), gone from the list.
+    await tapKey(tester, 'watch.${w.id}');
+    await tapKey(tester, 'watch.delete');
+    expect(model.sales.watches.map((w) => w.query), ['pelene']);
+    expect(model.sales.all.firstWhere((x) => x.id == w.id).deleted, isTrue);
+    // Kept on the phone.
+    expect(model.prefs.get('sales.watches'), contains('pelene'));
   },
 };

@@ -18,6 +18,8 @@ function copyApp(dir) {
   for (const f of fs.readdirSync(SRC)) {
     if (/\.(html|js|css|webmanifest)$/.test(f)) fs.copyFileSync(path.join(SRC, f), path.join(dir, f));
   }
+  fs.mkdirSync(path.join(dir, 'sales'), { recursive: true });
+  fs.copyFileSync(path.join(SRC, 'sales', 'match.js'), path.join(dir, 'sales', 'match.js'));
   fs.cpSync(path.join(SRC, 'icons'), path.join(dir, 'icons'), { recursive: true });
   fs.cpSync(path.join(SRC, 'vendor'), path.join(dir, 'vendor'), { recursive: true, force: true });
 }

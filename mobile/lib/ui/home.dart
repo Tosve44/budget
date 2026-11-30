@@ -5,6 +5,7 @@ import '../core/models.dart';
 import '../core/premium.dart';
 import 'premium_screen.dart';
 import 'prices_screen.dart';
+import 'sales_screen.dart';
 import 'settings_screen.dart';
 import 'space_screen.dart';
 
@@ -105,6 +106,7 @@ class _HomeScreenState extends State<HomeScreen> {
         const PricesScreen()
       else
         const SafeArea(child: PremiumGate(feature: PremiumFeature.prices)),
+      const SalesScreen(),
       const SettingsScreen(),
     ];
     return Scaffold(
@@ -148,6 +150,12 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           NavigationDestination(key: Key('tab.house'), icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'House'),
           NavigationDestination(key: Key('tab.prices'), icon: Icon(Icons.show_chart), label: 'Prices'),
+          NavigationDestination(
+            key: Key('tab.sales'),
+            icon: Icon(Icons.local_offer_outlined),
+            selectedIcon: Icon(Icons.local_offer),
+            label: 'Sales',
+          ),
           NavigationDestination(
             key: Key('tab.settings'),
             icon: Icon(Icons.settings_outlined),

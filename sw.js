@@ -1,7 +1,7 @@
 // Offline support: keep a copy of the app files so it opens without internet.
 // Bump VERSION whenever app files change so phones pick up the new version.
-const VERSION = 'budget-v12';
-const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'store.js', 'photos.js', 'receipt.js', 'sync.js', 'cloud.js', 'config.js', 'manifest.webmanifest',
+const VERSION = 'budget-v13';
+const FILES = ['./', 'index.html', 'styles.css', 'app.js', 'store.js', 'photos.js', 'receipt.js', 'sync.js', 'cloud.js', 'config.js', 'sales-ui.js', 'sales/match.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/apple-touch-icon.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -23,4 +23,23 @@ self.addEventListener('fetch', (e) => {
       return res;
     }).catch(() => caches.match(e.request).then((r) => r || caches.match('index.html')))
   );
+});
+
+// Sale alerts (sent by the daily job, sales/run.mjs): show the notification, open the Sales tab on tap.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { d = { body: e.data?.text() }; }
+  e.waitUntil(self.registration.showNotification(d.title || 'Budget', {
+    body: d.body || '', tag: d.tag || 'sales', icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', data: { url: d.url || './#sales' },
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL(e.notification.data?.url || './#sales', self.registration.scope).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) {
+      if (new URL(c.url).origin === location.origin) { c.postMessage({ open: 'sales' }); return c.focus(); }
+    }
+    return self.clients.openWindow(url);
+  }));
 });

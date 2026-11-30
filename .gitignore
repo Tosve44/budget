@@ -2,3 +2,5 @@ supabase/.temp/
 supabase/.branches/
 node_modules/
 .DS_Store
+sales/out/
+sales/node_modules/

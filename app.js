@@ -2,6 +2,7 @@ import { Store, LIMITS, categoryIcon, ICON_CHOICES, toCents, monthKey, todayKey,
 import { putPhoto, getPhoto, deletePhoto, compressImage } from './photos.js';
 import { readReceiptText, parseReceipt, findTotal, findStore, findDate } from './receipt.js';
 import { startCloud, loadPhoto } from './cloud.js';
+import { Sales, renderSales } from './sales-ui.js';
 
 const store = new Store();
 window.__budgetStore = store; // lets the automated tests simulate sync events
@@ -11,6 +12,12 @@ let sync = null; // set when the app is connected to Supabase (see cloud.js)
 const $ = (sel, root = document) => root.querySelector(sel);
 const view = $('#view');
 const sheet = $('#sheet');
+const sales = new Sales(() => sync);
+sales.onChange(() => { if (state.tab === 'sales' && !sheet.open) render(); });
+sheet.addEventListener('close', () => { if (state.tab === 'sales') render(); });
+// A tap on a sale notification opens the app at #sales.
+if (location.hash === '#sales') state.tab = 'sales';
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.open === 'sales') { state.tab = 'sales'; render(); } });
 
 const CURRENCIES = ['EUR', 'RSD', 'BAM', 'USD', 'CHF', 'GBP'];
 const RECEIPT_LANGS = [['slv+eng', 'Slovenian'], ['eng', 'English'], ['srp_latn+eng', 'Serbian (Latin)'], ['srp+eng', 'Serbian (Cyrillic)']];
@@ -86,11 +93,16 @@ function currentSpace() {
 function render() {
   document.querySelectorAll('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === state.tab));
   $('#who').textContent = store.currentUser.name + syncBadge();
-  const isSettings = state.tab === 'settings' || state.tab === 'prices';
+  const isSettings = state.tab === 'settings' || state.tab === 'prices' || state.tab === 'sales';
   $('#monthBar').classList.toggle('hidden', isSettings);
   $('#addBtn').classList.toggle('hidden', isSettings);
   $('#monthLabel').textContent = monthLabel(state.month);
   if (state.tab === 'prices') { $('#title').textContent = 'Prices'; renderPrices(); }
+  else if (state.tab === 'sales') {
+    $('#title').textContent = 'Sales';
+    renderSales(view, { sales, state, esc, money, toast, openSheet, rerender: render });
+    sales.loadOffers();
+  }
   else if (isSettings) { $('#title').textContent = 'Settings'; renderSettings(); }
   else { $('#title').textContent = state.tab === 'house' ? 'House' : 'Personal'; renderSpace(currentSpace()); }
 }
@@ -842,11 +854,20 @@ render();
 startCloud(store).then(async (s) => {
   if (!s) return;
   sync = s;
-  sync.onStatus(() => { $('#who').textContent = store.currentUser.name + syncBadge(); if (state.tab === 'settings' && !state.syncUi?.busy) render(); });
+  window.__budgetSync = sync; // lets the automated tests see which account is signed in
+  let wasConnected = false;
+  sync.onStatus(() => {
+    $('#who').textContent = store.currentUser.name + syncBadge();
+    if (state.tab === 'settings' && !state.syncUi?.busy) render();
+    // Just signed in (or the app started signed in): get the watch list from the account.
+    if (sync.connected && !wasConnected) sales.pullCloud().catch((e) => console.warn('sales', e));
+    wasConnected = sync.connected;
+  });
   render();
   try {
     const r = await sync.resume();
     if (!r.connected && r.needsHousehold) { state.syncUi = { step: 'household' }; render(); }
+    if (sync.connected) sales.pullCloud().catch((e) => console.warn('sales', e));
   } catch (e) { console.warn('sync', e); }
 }).catch((e) => console.warn('sync not started', e));
 

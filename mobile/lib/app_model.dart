@@ -10,6 +10,7 @@ import 'package:path_provider/path_provider.dart';
 import 'core/models.dart';
 import 'core/money.dart';
 import 'core/premium.dart';
+import 'core/sales.dart';
 import 'core/store.dart';
 import 'core/supabase.dart';
 import 'core/sync.dart';
@@ -139,7 +140,32 @@ class AppModel extends ChangeNotifier {
   }) : purchases = purchases ?? FakePurchases(),
        now = now ?? DateTime.now {
     store.listeners.add(_storeChanged);
+    sales = SalesBook(
+      load: () => prefs.get('sales.watches'),
+      save: (v) => prefs.set('sales.watches', v),
+      cloud: () => sync != null && sync!.isConnected ? sync!.client : null,
+      now: this.now,
+    );
+    sales.listeners.add(notifyListeners);
   }
+
+  /// Sale alerts: the watch list and the shops' offers.
+  late final SalesBook sales;
+  DateTime? _salesPulledAt;
+
+  /// Gets the watch list from the account (at most every 5 minutes unless [force]).
+  Future<void> pullSales({bool force = false}) async {
+    if (sync == null || !sync!.isConnected) return;
+    final n = now();
+    if (!force && _salesPulledAt != null && n.difference(_salesPulledAt!) < const Duration(minutes: 5)) return;
+    _salesPulledAt = n;
+    try {
+      await sales.pullCloud();
+    } catch (_) {}
+  }
+
+  /// Reads the offers (they are public, so this works without signing in too).
+  Future<void> loadOffers({bool force = false}) => sales.loadOffers(sync?.client, force: force);
 
   void _storeChanged() {
     saveProblem = store.lastSaveError == null
@@ -162,6 +188,7 @@ class AppModel extends ChangeNotifier {
     try {
       await s.syncNow();
     } catch (_) {}
+    await pullSales();
   }
 
   @override
