@@ -152,9 +152,9 @@ class _HomeScreenState extends State<HomeScreen> {
           NavigationDestination(key: Key('tab.prices'), icon: Icon(Icons.show_chart), label: 'Prices'),
           NavigationDestination(
             key: Key('tab.sales'),
-            icon: Icon(Icons.local_offer_outlined),
-            selectedIcon: Icon(Icons.local_offer),
-            label: 'Sales',
+            icon: Icon(Icons.shopping_cart_outlined),
+            selectedIcon: Icon(Icons.shopping_cart),
+            label: 'Shopping',
           ),
           NavigationDestination(
             key: Key('tab.settings'),

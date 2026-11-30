@@ -44,7 +44,7 @@ jobs:
           git diff --exit-code --stat -- test/fixtures ':!test/fixtures/webdata.json' || echo "::warning::The web app's logic changed; golden files were regenerated for this run."
       - run: flutter analyze
       - name: Logic and golden tests
-        run: flutter test test/golden_test.dart test/text_lines_test.dart test/category_icons_test.dart test/premium_test.dart test/sales_test.dart
+        run: flutter test test/golden_test.dart test/text_lines_test.dart test/category_icons_test.dart test/premium_test.dart test/sales_test.dart test/shopping_test.dart
       - name: Screens on 12 phone sizes x 2 text sizes, and folding
         run: flutter test test/screens_test.dart test/fold_test.dart test/price_history_test.dart
       - name: Install PostgreSQL
@@ -62,10 +62,10 @@ jobs:
           ICON_COLUMN: 'yes'
         run: flutter test test/sync_test.dart
       # On its own: the sync tests make the test server drop connections on purpose.
-      - name: Sale alerts watch list against the test server
+      - name: Sale alerts watch list and shopping list against the test server
         env:
           SUPABASE_TEST_URL: http://localhost:54321
-        run: flutter test test/sales_test.dart
+        run: flutter test test/sales_test.dart test/shopping_test.dart
       - name: Sync tests again on a database from before category icons
         env:
           SUPABASE_TEST_URL: http://localhost:54321
