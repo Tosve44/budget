@@ -99,7 +99,8 @@ function render() {
   $('#monthLabel').textContent = monthLabel(state.month);
   if (state.tab === 'prices') { $('#title').textContent = 'Prices'; renderPrices(); }
   else if (state.tab === 'sales') {
-    $('#title').textContent = 'Sales';
+    $('#title').textContent = 'Shopping';
+    sales.refresh();
     renderSales(view, { sales, state, esc, money, toast, openSheet, rerender: render });
     sales.loadOffers();
   }

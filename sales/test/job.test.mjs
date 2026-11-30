@@ -183,3 +183,43 @@ test('offers that disappear from a shop are removed; a shop that failed keeps ye
   // Offers that ended before today are removed for every shop.
   assert.ok(!after.some((o) => o.validTo && o.validTo < '2026-11-29'));
 });
+
+test('shopping list: private to each person, and the job tells the owner when an item is on sale', async () => {
+  const t = users.tosve;
+  const m = users.milica;
+  const tag = t.id.slice(0, 6);
+  const add = (u, id, name, extra = {}) => http('POST', '/rest/v1/shopping_items', { token: u.token, body: { id: `${id}_${tag}`, name, ...extra }, prefer: 'return=representation' });
+  let r = await add(t, 's1', 'banane');
+  assert.equal(r.status, 201, JSON.stringify(r.body));
+  assert.equal(r.body[0].user_id, t.id, 'the owner is the signed-in person');
+  assert.equal((await add(t, 's2', 'sladkor', { done: true })).status, 201); // already bought
+  assert.equal((await add(t, 's3', 'kafa', { deleted: true })).status, 201); // removed from the list
+  // Milica sees none of it, cannot add to Tosve's list, and nobody can delete rows.
+  assert.deepEqual((await http('GET', '/rest/v1/shopping_items', { token: m.token })).body, []);
+  r = await http('POST', '/rest/v1/shopping_items', { token: m.token, body: { id: `s_fake_${tag}`, name: 'x', user_id: t.id } });
+  assert.equal(r.status, 403);
+  assert.notEqual((await http('GET', '/rest/v1/shopping_items')).status, 200, 'not signed in: nothing');
+  assert.equal((await http('DELETE', `/rest/v1/shopping_items?user_id=eq.${t.id}`, { token: t.token })).status, 403);
+  r = await http('PATCH', `/rest/v1/shopping_items?id=eq.s1_${tag}`, { token: m.token, body: { name: 'hacked' }, prefer: 'return=representation' });
+  assert.deepEqual(r.body, [], 'Milica cannot change it');
+  // An older change from a device that was offline does not undo a newer one.
+  await http('PATCH', `/rest/v1/shopping_items?id=eq.s1_${tag}`, { token: t.token, body: { name: 'banane', updated_at: '2030-01-01T00:00:00Z' } });
+  await http('PATCH', `/rest/v1/shopping_items?id=eq.s1_${tag}`, { token: t.token, body: { done: true, updated_at: '2029-01-01T00:00:00Z' } });
+  assert.equal((await http('GET', `/rest/v1/shopping_items?id=eq.s1_${tag}`, { token: t.token })).body[0].done, false);
+
+  const tPhone = `https://push.example/tosve-list-${t.id}`;
+  assert.equal((await http('POST', '/rest/v1/push_subscriptions', { token: t.token, body: { endpoint: tPhone, p256dh: 'p', auth: 'a' } })).status, 201);
+  const push = fakePush();
+  const out = await runJob({ db, webpush: push, fetchPage: web, now: new Date('2026-11-28T12:00:00Z'), delay: 0, log: () => {} });
+  const toT = push.sent.filter((s) => s.endpoint === tPhone);
+  assert.equal(toT.length, 1, JSON.stringify(out.plans.filter((p) => p.userId === t.id)));
+  assert.match(toT[0].title, /shopping list/);
+  assert.match(toT[0].body, /banan/i);
+  assert.doesNotMatch(toT[0].body, /sladkor/i, 'bought items are not announced');
+  // Milica has no list items, so nothing about Tosve's list reaches her.
+  assert.ok(!out.plans.some((p) => p.userId === m.id && /shopping list/.test(p.title)));
+  // Next run: told once only.
+  const push2 = fakePush();
+  await runJob({ db, webpush: push2, fetchPage: web, now: new Date('2026-11-28T13:00:00Z'), delay: 0, log: () => {} });
+  assert.equal(push2.sent.filter((s) => s.endpoint === tPhone).length, 0);
+});

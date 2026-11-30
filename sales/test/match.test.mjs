@@ -83,3 +83,21 @@ test('planAlerts: one notification per person, only new offers, nothing for dele
   assert.match(p.body, /−14%[\s\S]*and 2 more$/);
   assert.deepEqual(planAlerts({ items: [], watches, sent: new Set(), today: '2026-11-28' }), []);
 });
+
+test('planAlerts: shopping-list items are told first and the title says it is the shopping list', () => {
+  const items = [
+    item({ id: 'lidl:kava', store: 'lidl', name: 'Kava mleta', brand: 'BELLAROM', price: 399, pct: 30 }),
+    item({ id: 'lidl:banane', store: 'lidl', name: 'Bio banane', brand: null, price: 129, pct: 10 }),
+  ];
+  const only = planAlerts({ items, watches: [{ id: 'list:a', user_id: 't', query: 'banane', list: true }], sent: new Set(), today: '2026-11-30' });
+  assert.equal(only[0].title, 'On your shopping list, on sale: banane');
+  const two = planAlerts({ items, watches: [{ id: 'list:a', user_id: 't', query: 'banane', list: true }, { id: 'list:b', user_id: 't', query: 'kafa', list: true }], sent: new Set(), today: '2026-11-30' });
+  assert.equal(two[0].title, '2 things on your shopping list are on sale');
+  const mixed = planAlerts({ items, watches: [{ id: 'w', user_id: 't', query: 'kafa' }, { id: 'list:a', user_id: 't', query: 'banane', list: true }], sent: new Set(), today: '2026-11-30' });
+  assert.equal(mixed[0].title, '2 things you watch are on sale');
+  assert.match(mixed[0].body.split('\n')[0], /banane/i, 'the shopping-list item comes first even with a smaller discount');
+  // The same offer from a watch and the list is told once.
+  const both = planAlerts({ items, watches: [{ id: 'w', user_id: 't', query: 'banane' }, { id: 'list:a', user_id: 't', query: 'banane', list: true }], sent: new Set(), today: '2026-11-30' });
+  assert.deepEqual(both[0].itemIds, ['lidl:banane']);
+  assert.match(both[0].title, /shopping list/);
+});

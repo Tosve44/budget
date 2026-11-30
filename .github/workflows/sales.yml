@@ -14,9 +14,9 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["sales/**", "supabase/migrations/**", "tests/backend/fake-supabase.cjs", ".github/workflows/sales.yml"]
+    paths: ["sales/**", "supabase/migrations/**", "tests/backend/fake-supabase.cjs", "sales-ui.js", "app.js", "index.html", "styles.css", "sw.js", "tests/e2e-sales.cjs", "tests/e2e-shopping.cjs", ".github/workflows/sales.yml"]
   pull_request:
-    paths: ["sales/**", "supabase/migrations/**", "tests/backend/fake-supabase.cjs", ".github/workflows/sales.yml"]
+    paths: ["sales/**", "supabase/migrations/**", "tests/backend/fake-supabase.cjs", "sales-ui.js", "app.js", "index.html", "styles.css", "sw.js", "tests/e2e-sales.cjs", "tests/e2e-shopping.cjs", ".github/workflows/sales.yml"]
 
 concurrency:
   group: sales-${{ github.ref }}-${{ github.event_name }}
@@ -26,7 +26,7 @@ jobs:
   test:
     name: Shop readers, matching and the job (local database)
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -51,6 +51,18 @@ jobs:
           PGURL: postgres://postgres@localhost:54329/budget_test
         # One file at a time: rls.test.cjs empties the database when it starts.
         run: node --test --test-concurrency=1 tests/backend/rls.test.cjs tests/backend/sync.test.mjs
+      - name: Install a browser for the web app tests
+        run: |
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i -s playwright@1.63.0
+          npx playwright install --with-deps chromium
+      - name: Web app in a browser (Shopping tab, watch list, shopping list)
+        env:
+          NODE_PATH: /tmp/pw/node_modules
+        run: |
+          python3 -m http.server 8123 >/dev/null 2>&1 &
+          sleep 1
+          node tests/e2e-sales.cjs
+          node tests/e2e-shopping.cjs
 
   # The real shops, today. On a pull request this only reads (no secrets, nothing saved or sent),
   # so a change to a reader is checked against the live websites before it is merged.

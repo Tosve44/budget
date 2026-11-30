@@ -1,4 +1,4 @@
-// The Sales tab: what you watch, which of it is on sale now, and phone notifications.
+// The Shopping tab: your shopping list, what you watch, which of it is on sale now, and phone notifications.
 // Offers come from the daily job (sales/run.mjs) through the Supabase table sale_items.
 // Watches are kept on this phone and, when signed in, in the account (sale_watches), so the
 // daily job can notify you and your other devices show the same list.
@@ -19,6 +19,7 @@ export class Sales {
     this.updatedAt = null; // when the daily job last saw the offers
     this.error = null;
     this.listeners = new Set();
+    this.list = new ShoppingList(this);
   }
   onChange(fn) { this.listeners.add(fn); }
   emit() { this.listeners.forEach((fn) => { try { fn(); } catch (e) { console.warn(e); } }); }
@@ -69,10 +70,18 @@ export class Sales {
     for (const w of dirty) if (rows.find((r) => r.id === w.id)?.updated_at === w.updatedAt) delete w.dirty;
     this.write();
   }
-  // Gets the account's list (changes from other devices). Newest change wins.
+  // Pulls at most every 30 seconds (the tab is drawn often).
+  refresh() {
+    if (Date.now() - (this.pulledAt || 0) < 30000) return;
+    this.pulledAt = Date.now();
+    this.pullCloud().catch((e) => console.warn('sales', e));
+  }
+  // Gets the account's watches and shopping list (changes from other devices). Newest change wins.
   async pullCloud() {
     const s = this.cloud();
     if (!s) return;
+    // A missing table (shopping-list migration not run yet) must not stop the watches.
+    await this.list.pullCloud().catch((e) => console.warn('shopping list', e));
     const { data, error } = await s.client.from('sale_watches').select('id,query,stores,max_price,deleted,created_at,updated_at');
     if (error) throw error;
     let changed = false;
@@ -171,6 +180,86 @@ export class Sales {
   }
 }
 
+// ---------- shopping list ----------
+// Each person's own list: kept on this phone and, when signed in, in the account
+// (shopping_items), so the person's other devices show it and the daily job can tell them when
+// something on it is on sale. Items are never deleted, only marked deleted (other devices learn).
+const LIST_KEY = 'budget.shopping.list';
+const lid = () => rid().replace(/^w_/, 's_');
+export class ShoppingList {
+  constructor(sales) {
+    this.sales = sales;
+    try { const v = JSON.parse(localStorage.getItem(LIST_KEY) || '[]'); this.all = Array.isArray(v) ? v : []; } catch { this.all = []; }
+  }
+  write() { try { localStorage.setItem(LIST_KEY, JSON.stringify(this.all)); } catch {} }
+  saved() { this.write(); this.sales.emit(); this.pushCloud().catch(() => {}); }
+  items() { return this.all.filter((i) => !i.deleted && !i.done).sort((a, b) => a.createdAt.localeCompare(b.createdAt)); }
+  bought() { return this.all.filter((i) => !i.deleted && i.done).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)); }
+  // Adds an item; the same thing twice is one item (a bought one goes back on the list).
+  add(name) {
+    const n = String(name || '').trim().replace(/\s+/g, ' ').slice(0, 80);
+    if (!normalize(n)) return null;
+    const same = this.all.find((i) => !i.deleted && normalize(i.name) === normalize(n));
+    if (same) { if (same.done) this.update(same.id, { done: false }); return same; }
+    const now = new Date().toISOString();
+    const it = { id: lid(), name: n, qty: null, done: false, deleted: false, createdAt: now, updatedAt: now, dirty: true };
+    this.all.push(it);
+    this.saved();
+    return it;
+  }
+  update(id, patch) {
+    const it = this.all.find((x) => x.id === id);
+    if (!it) return;
+    if (patch.name !== undefined) {
+      const n = String(patch.name).trim().replace(/\s+/g, ' ').slice(0, 80);
+      if (!normalize(n)) return;
+      patch = { ...patch, name: n };
+    }
+    if (patch.qty !== undefined) patch = { ...patch, qty: String(patch.qty || '').trim().slice(0, 40) || null };
+    // Never earlier than the last change, even if this device's clock is behind.
+    const t = new Date(Math.max(Date.now(), new Date(it.updatedAt).getTime() + 1)).toISOString();
+    Object.assign(it, patch, { updatedAt: t, dirty: true });
+    this.saved();
+  }
+  toggle(id) { const it = this.all.find((x) => x.id === id); if (it) this.update(id, { done: !it.done }); }
+  remove(id) { this.update(id, { deleted: true }); }
+  clearBought() { for (const it of this.bought()) Object.assign(it, { deleted: true, updatedAt: new Date().toISOString(), dirty: true }); this.saved(); }
+  // Offers for an item, best deal first.
+  offersFor(it) {
+    if (!this.sales.offers) return [];
+    const day = today();
+    return this.sales.offers.filter((o) => (!o.validTo || o.validTo >= day) && matches(it.name, o))
+      .sort((a, b) => (b.pct || 0) - (a.pct || 0) || a.price - b.price);
+  }
+  async pushCloud() {
+    const s = this.sales.cloud();
+    const dirty = this.all.filter((i) => i.dirty);
+    if (!s || !dirty.length) return;
+    const rows = dirty.map((i) => ({ id: i.id, user_id: s.meta.userId, name: i.name, qty: i.qty || null, done: !!i.done, deleted: !!i.deleted, created_at: i.createdAt, updated_at: i.updatedAt }));
+    const { error } = await s.client.from('shopping_items').upsert(rows, { onConflict: 'id' });
+    if (error) throw error;
+    for (const i of dirty) if (rows.find((r) => r.id === i.id)?.updated_at === i.updatedAt) delete i.dirty;
+    this.write();
+  }
+  async pullCloud() {
+    const s = this.sales.cloud();
+    if (!s) return;
+    const { data, error } = await s.client.from('shopping_items').select('id,name,qty,done,deleted,created_at,updated_at');
+    if (error) throw error;
+    let changed = false;
+    for (const r of data || []) {
+      const mine = this.all.find((i) => i.id === r.id);
+      const theirs = { id: r.id, name: r.name, qty: r.qty, done: r.done, deleted: r.deleted, createdAt: r.created_at, updatedAt: r.updated_at };
+      if (!mine) { this.all.push(theirs); changed = true; }
+      else if (!mine.dirty && new Date(r.updated_at) > new Date(mine.updatedAt)) { Object.assign(mine, theirs); changed = true; }
+    }
+    for (const i of this.all) if (!data.some((r) => r.id === i.id)) i.dirty = true;
+    this.write();
+    if (changed) this.sales.emit();
+    await this.pushCloud();
+  }
+}
+
 function base64ToBytes(b64) {
   const s = atob(b64.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (b64.length % 4)) % 4));
   return Uint8Array.from(s, (c) => c.charCodeAt(0));
@@ -223,7 +312,36 @@ export function renderSales(view, { sales, state, esc, money, toast, openSheet, 
     ? sales.offers.filter((it) => (!ui.shop || it.store === ui.shop) && matches(q, it)).sort((a, b) => (b.pct || 0) - (a.pct || 0)).slice(0, 50)
     : null;
 
+  // Shopping list, with what is on sale for each item.
+  const list = sales.list;
+  const open = list.items();
+  const bought = list.bought();
+  const saleLine = (it) => {
+    const offers = list.offersFor(it);
+    if (!offers.length) return '';
+    const b = offers[0];
+    return `<button type="button" class="list-sale" data-sale="${esc(it.id)}" aria-expanded="${ui.sale === it.id}">On sale: ${money(b.price)}${b.pct ? ` (−${b.pct}%)` : ''} at ${esc(shopName(b.store))}${offers.length > 1 ? ` · ${offers.length} offers` : ''}</button>`;
+  };
+  const listRow = (it) => `<li class="list-item${it.done ? ' done' : ''}">
+      <button class="list-check" data-done="${esc(it.id)}" aria-pressed="${!!it.done}" aria-label="${it.done ? 'Put back on the list' : 'Bought'}: ${esc(it.name)}">${it.done ? '✓' : ''}</button>
+      <span class="list-text"><span class="list-name">${esc(it.name)}</span>${it.qty ? ` <span class="list-qty">${esc(it.qty)}</span>` : ''}${it.done ? '' : saleLine(it)}</span>
+      <button class="list-del" data-del="${esc(it.id)}" aria-label="Remove ${esc(it.name)}">×</button>
+    </li>`;
+  const shown = ui.sale ? list.all.find((i) => i.id === ui.sale && !i.deleted) : null;
+
   view.innerHTML = `
+    <section class="card" id="listCard"><h2>Shopping list</h2>
+      <form id="listForm" class="watch-form">
+        <input id="listInput" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" aria-label="Add to the shopping list" placeholder="e.g. mlijeko, kafa, banane" value="${esc(ui.listDraft || '')}">
+        <button class="chip chip-add" type="submit" id="listAdd">Add</button>
+      </form>
+      ${open.length ? `<ul class="shop-list" id="listOpen">${open.map(listRow).join('')}</ul>` : '<p class="empty-note" id="listEmpty">Nothing on the list. Add what you need: you\'ll see right away if a shop has it on sale.</p>'}
+      ${shown ? `<div class="list-offers" id="listOffers"><h3 class="offer-group">${esc(shown.name)} <small>${list.offersFor(shown).length}</small></h3>
+        <ul class="tx-list">${list.offersFor(shown).slice(0, 10).map(offerRow).join('')}</ul></div>` : ''}
+      ${bought.length ? `<h3 class="offer-group">Bought <small>${bought.length}</small></h3><ul class="shop-list" id="listBought">${bought.slice(0, 30).map(listRow).join('')}</ul>
+        <button class="link-btn" id="listClear">Clear bought items</button>` : ''}
+      ${sales.offers === null && !sales.error && open.length ? '<p class="note">Checking the offers…</p>' : ''}
+    </section>
     <section class="card"><h2>Watch list</h2>
       <form id="watchForm" class="watch-form">
         <input id="watchInput" type="text" maxlength="80" autocomplete="off" enterkeyhint="done" aria-label="What to watch" placeholder="e.g. kafa, pelene, Milka" value="${esc(ui.draft || '')}">
@@ -262,6 +380,33 @@ export function renderSales(view, { sales, state, esc, money, toast, openSheet, 
     input.value = '';
     toast(`Watching "${w.query}"`);
   });
+  const listInput = view.querySelector('#listInput');
+  if (ui.listTyping) { listInput.focus(); listInput.setSelectionRange(listInput.value.length, listInput.value.length); }
+  listInput.addEventListener('input', () => { ui.listDraft = listInput.value; });
+  listInput.addEventListener('focus', () => { ui.listTyping = true; });
+  listInput.addEventListener('blur', () => { setTimeout(() => { if (document.activeElement !== view.querySelector('#listInput')) ui.listTyping = false; }, 0); });
+  view.querySelector('#listForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const it = list.add(listInput.value);
+    if (!it) { toast('Type what to buy'); return; }
+    ui.listDraft = '';
+    listInput.value = '';
+    // Right away: is it on sale somewhere? (Offers load once, then are kept for 30 minutes.)
+    if (!sales.offers) await sales.loadOffers();
+    const offers = list.offersFor(it);
+    if (offers.length) {
+      const b = offers[0];
+      toast(`On sale: ${it.name} ${money(b.price)}${b.pct ? ` (−${b.pct}%)` : ''} at ${shopName(b.store)}`);
+    } else toast(sales.offers ? `Added "${it.name}". Not on sale right now: you'll be told when it is.` : `Added "${it.name}"`);
+  });
+  view.querySelectorAll('[data-done]').forEach((b) => b.addEventListener('click', () => list.toggle(b.dataset.done)));
+  view.querySelectorAll('[data-del]').forEach((b) => b.addEventListener('click', () => {
+    const it = list.all.find((x) => x.id === b.dataset.del);
+    list.remove(b.dataset.del);
+    if (it) toast(`Removed "${it.name}"`);
+  }));
+  view.querySelectorAll('[data-sale]').forEach((b) => b.addEventListener('click', () => { ui.sale = ui.sale === b.dataset.sale ? null : b.dataset.sale; rerender(); }));
+  view.querySelector('#listClear')?.addEventListener('click', () => { list.clearBought(); toast('Cleared the bought items'); });
   view.querySelectorAll('[data-watch]').forEach((b) => b.addEventListener('click', () => openWatchSheet(sales.all.find((w) => w.id === b.dataset.watch))));
   view.querySelectorAll('[data-more]').forEach((b) => b.addEventListener('click', () => { ui.open = b.dataset.more; rerender(); }));
   view.querySelector('#salesRetry')?.addEventListener('click', () => sales.loadOffers({ force: true }));
@@ -288,8 +433,8 @@ export function renderSales(view, { sales, state, esc, money, toast, openSheet, 
       'home-screen': 'To get notifications on iPhone, open Budget from the Home Screen (Share › Add to Home Screen), then turn them on here.',
       unsupported: 'This browser can\'t show notifications. The list above still shows what\'s on sale.',
       denied: 'Notifications are blocked for Budget. Allow them in the phone settings (Settings › Notifications › Budget).',
-      on: 'On. You get a notification in the morning when something you watch goes on sale.',
-      off: 'Get a notification in the morning when something you watch goes on sale.',
+      on: 'On. You get a notification in the morning when something on your shopping list or watch list goes on sale.',
+      off: 'Get a notification in the morning when something on your shopping list or watch list goes on sale.',
     }[st];
     el.textContent = msg;
     card.querySelectorAll('button').forEach((b) => b.remove());
