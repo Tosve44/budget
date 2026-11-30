@@ -53,8 +53,10 @@ jobs:
         run: node --test --test-concurrency=1 tests/backend/rls.test.cjs tests/backend/sync.test.mjs
       - name: Install a browser for the web app tests
         run: |
-          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null && npm i -s playwright@1.63.0
-          npx playwright install --with-deps chromium
+          # Own npm cache: the backend step ran npm as root, so ~/.npm belongs to root now.
+          mkdir -p /tmp/pw && cd /tmp/pw && npm init -y >/dev/null
+          npm i --cache /tmp/pw/.npm --no-audit --no-fund playwright@1.63.0
+          npx --cache /tmp/pw/.npm playwright install --with-deps chromium
       - name: Web app in a browser (Shopping tab, watch list, shopping list)
         env:
           NODE_PATH: /tmp/pw/node_modules
