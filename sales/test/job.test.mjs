@@ -62,6 +62,7 @@ before(async () => {
   db = database(API, service);
   // Start from an empty offers list (other runs of this test may have left some).
   await db.call('DELETE', 'sale_items?store=in.(lidl,mercator,hofer,tus,spar)');
+  await db.call('DELETE', 'push_keys?id=eq.1'); // the browser tests may have made one
   users.tosve = await signUp('tosve');
   users.milica = await signUp('milica');
 });
