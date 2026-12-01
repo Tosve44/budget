@@ -131,6 +131,15 @@ Future<void> waitFor(WidgetTester tester, Finder f, {Duration timeout = const Du
   if (f.evaluate().isNotEmpty) await tester.pumpAndSettle();
 }
 
+/// Closes the message at the bottom of the screen (a person would wait or swipe it away; on a
+/// tiny screen it can cover what is tapped next).
+Future<void> closeMessage(WidgetTester tester) async {
+  for (final e in find.byType(ScaffoldMessenger).evaluate()) {
+    (e as StatefulElement).state is ScaffoldMessengerState ? (e.state as ScaffoldMessengerState).removeCurrentSnackBar() : null;
+  }
+  await tester.pumpAndSettle();
+}
+
 Future<void> tapText(WidgetTester tester, String text) async {
   final f = find.text(text);
   await reveal(tester, f);
@@ -579,5 +588,68 @@ final flows = <String, Future<void> Function(WidgetTester)>{
     expect(model.sales.all.firstWhere((x) => x.id == w.id).deleted, isTrue);
     // Kept on the phone.
     expect(model.prefs.get('sales.watches'), contains('pelene'));
+  },
+  'shopping list: adding says right away what is on sale; tick, untick, remove and clear': (tester) async {
+    final model = await pumpApp(tester);
+    model.sales.showOffers(const [
+      SaleItem(id: 'lidl:ban', store: 'lidl', name: 'Bio banane', price: 129, oldPrice: 199, pct: 35, validTo: '2099-12-01'),
+      SaleItem(id: 'mercator:kava', store: 'mercator', name: 'Mleta kava Classic, Barcaffe, 1 kg', brand: 'BARCAFFE', price: 1899, pct: 21, validTo: '2099-12-08'),
+      SaleItem(id: 'lidl:kava', store: 'lidl', name: 'Kava v zrnu', price: 699, pct: 30, validTo: '2099-12-01'),
+      SaleItem(id: 'tus:old', store: 'tus', name: 'Sol morska', price: 49, validTo: '2020-01-01'),
+    ]);
+    await tapKey(tester, 'tab.sales');
+    await reveal(tester, find.textContaining('Nothing on the list'));
+    // On sale: said right away, and shown under the item.
+    await typeInto(tester, 'listInput', 'banane');
+    await tapKey(tester, 'listAdd');
+    expect(find.textContaining('On sale: banane'), findsOneWidget);
+    await closeMessage(tester);
+    await reveal(tester, find.byKey(const Key('list.sale.banane')));
+    expect(find.textContaining('(−35%) at Lidl'), findsWidgets);
+    // A Bosnian word, two shops: the best deal first and the number of offers.
+    await typeInto(tester, 'listInput', 'kafa');
+    await tapKey(tester, 'listAdd');
+    expect(find.textContaining('On sale: kafa'), findsOneWidget);
+    await closeMessage(tester);
+    await reveal(tester, find.byKey(const Key('list.sale.kafa')));
+    expect(find.textContaining('(−30%) at Lidl · 2 offers'), findsOneWidget);
+    // Tapping it shows the offers.
+    await tapKey(tester, 'list.sale.kafa');
+    await reveal(tester, find.byKey(const Key('offer.mercator:kava')));
+    await tapKey(tester, 'list.sale.kafa');
+    expect(find.byKey(const Key('listOffers')), findsNothing);
+    // Not on sale (the only salt offer has ended): added, with a note.
+    await typeInto(tester, 'listInput', 'sol');
+    await tapKey(tester, 'listAdd');
+    expect(find.textContaining('Not on sale right now'), findsOneWidget);
+    await closeMessage(tester);
+    expect(find.byKey(const Key('list.sale.sol')), findsNothing);
+    // The same thing twice is one item; empty text is refused.
+    await typeInto(tester, 'listInput', ' BANANE ');
+    await tapKey(tester, 'listAdd');
+    expect(model.shopping.items.length, 3);
+    await closeMessage(tester);
+    await tapKey(tester, 'listAdd');
+    expect(find.text('Type what to buy.'), findsOneWidget);
+    await closeMessage(tester);
+    // Bought: moves down, without the sale line; untick puts it back.
+    await tapKey(tester, 'list.check.kafa');
+    expect(model.shopping.bought.single.name, 'kafa');
+    await reveal(tester, find.textContaining('Bought (1)'));
+    expect(find.byKey(const Key('list.sale.kafa')), findsNothing);
+    await tapKey(tester, 'list.check.kafa');
+    expect(model.shopping.bought, isEmpty);
+    // Remove, and clear the bought ones.
+    await tapKey(tester, 'list.del.sol');
+    await closeMessage(tester);
+    expect(model.shopping.items.map((i) => i.name), ['banane', 'kafa']);
+    await tapKey(tester, 'list.check.banane');
+    await tapKey(tester, 'listClear');
+    expect(model.shopping.bought, isEmpty);
+    expect(model.shopping.items.map((i) => i.name), ['kafa']);
+    // Kept on the phone, with removed items marked deleted (for the other devices).
+    final saved = model.prefs.get('shopping.list')!;
+    expect(saved, contains('"deleted":true'));
+    expect(saved, contains('kafa'));
   },
 };

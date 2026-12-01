@@ -300,3 +300,17 @@ button.stat:active { background: var(--accent-soft); }
   .tab-label { display: none; }
   .tab-ico { font-size: 1.3em; }
 }
+
+/* Shopping list */
+.shop-list { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.list-item { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 6px 6px 10px; border-radius: 12px; background: var(--surface-2); }
+.list-check { all: unset; box-sizing: border-box; flex: none; width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--muted); display: grid; place-items: center; font-weight: 700; color: #fff; cursor: pointer; }
+.list-item.done .list-check { background: var(--accent); border-color: var(--accent); }
+.list-text { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.list-name { font-weight: 500; }
+.list-item.done .list-name { text-decoration: line-through; color: var(--muted); }
+.list-qty { color: var(--muted); font-size: 0.9em; }
+.list-sale { all: unset; display: block; text-align: left; cursor: pointer; margin-top: 2px; font-size: 0.85em; font-weight: 600; color: var(--income, #23693f); }
+.list-del { all: unset; box-sizing: border-box; flex: none; width: 44px; height: 44px; display: grid; place-items: center; font-size: 1.4em; color: var(--muted); cursor: pointer; border-radius: 10px; }
+.list-del:focus-visible, .list-check:focus-visible, .list-sale:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.list-offers { margin-top: 8px; }

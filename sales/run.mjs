@@ -48,8 +48,8 @@ export async function runJob({ db, webpush, fetchPage = fetchText, now = new Dat
   }
   webpush.setVapidDetails('https://github.com/Tosve44/budget', keys.public_key, keys.private_key);
 
-  const [offers, watches, subs, sent] = await Promise.all([db.offers(), db.watches(), db.subscriptions(), db.sent()]);
-  const plans = planAlerts({ items: offers, watches, sent, today });
+  const [offers, watches, listed, subs, sent] = await Promise.all([db.offers(), db.watches(), db.listWatches(), db.subscriptions(), db.sent()]);
+  const plans = planAlerts({ items: offers, watches: [...watches, ...listed], sent, today });
   let delivered = 0;
   const marked = [];
   for (const plan of plans) {

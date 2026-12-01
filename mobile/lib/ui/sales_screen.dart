@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../core/money.dart';
 import '../core/sales.dart';
+import '../core/shopping.dart';
 import 'home.dart';
 import 'widgets.dart';
 
@@ -15,6 +16,11 @@ class SalesScreen extends StatefulWidget {
 
 class _SalesScreenState extends State<SalesScreen> {
   final watchInput = TextEditingController();
+  final listInput = TextEditingController();
+  final listFocus = FocusNode();
+
+  /// The list item whose offers are shown.
+  String? openItem;
   final searchInput = TextEditingController();
   String search = '';
   String? shop;
@@ -34,6 +40,8 @@ class _SalesScreenState extends State<SalesScreen> {
   @override
   void dispose() {
     watchInput.dispose();
+    listInput.dispose();
+    listFocus.dispose();
     searchInput.dispose();
     super.dispose();
   }
@@ -47,6 +55,89 @@ class _SalesScreenState extends State<SalesScreen> {
     if (it.validTo != null) b.write(', until ${shortDay(it.validTo!)}');
     if (it.note != null && it.note!.isNotEmpty) b.write(' · ${it.note}');
     return b.toString();
+  }
+
+  void _say(String text) {
+    final m = ScaffoldMessenger.of(context);
+    m.hideCurrentSnackBar();
+    m.showSnackBar(SnackBar(content: Text(text, key: const Key('listToast'))));
+  }
+
+  /// Adds to the shopping list and says right away whether it is on sale somewhere.
+  Future<void> _addToList() async {
+    final model = ModelScope.read(context);
+    final it = model.shopping.add(listInput.text);
+    if (it == null) {
+      if (listInput.text.trim().isEmpty) _say('Type what to buy.');
+      return;
+    }
+    listInput.clear();
+    if (model.sales.offers == null) await model.loadOffers();
+    if (!mounted) return;
+    final offers = model.shopping.offersFor(it);
+    if (offers.isNotEmpty) {
+      final b = offers.first;
+      _say('On sale: ${it.name} ${_euros(b.price)}${b.pct != null && b.pct! > 0 ? ' (−${b.pct}%)' : ''} at ${b.shopName}');
+    } else {
+      _say(model.sales.offers != null ? 'Added "${it.name}". Not on sale right now: you\'ll be told when it is.' : 'Added "${it.name}".');
+    }
+  }
+
+  Widget _listRow(BuildContext context, ShoppingList list, ShoppingItem it) {
+    final pal = Palette.of(context);
+    final offers = it.done ? const <SaleItem>[] : list.offersFor(it);
+    return Padding(
+      key: Key('list.${it.name}'),
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          IconButton(
+            key: Key('list.check.${it.name}'),
+            tooltip: it.done ? 'Put back on the list: ${it.name}' : 'Bought: ${it.name}',
+            icon: Icon(it.done ? Icons.check_circle : Icons.radio_button_unchecked, color: it.done ? Theme.of(context).colorScheme.primary : pal.muted),
+            onPressed: () => list.toggle(it),
+          ),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  it.name,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w500,
+                    decoration: it.done ? TextDecoration.lineThrough : null,
+                    color: it.done ? pal.muted : null,
+                  ),
+                ),
+                if (offers.isNotEmpty)
+                  InkWell(
+                    key: Key('list.sale.${it.name}'),
+                    onTap: () => setState(() => openItem = openItem == it.id ? null : it.id),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Text(
+                        'On sale: ${_euros(offers.first.price)}${offers.first.pct != null && offers.first.pct! > 0 ? ' (−${offers.first.pct}%)' : ''} at ${offers.first.shopName}'
+                        '${offers.length > 1 ? ' · ${offers.length} offers' : ''}',
+                        style: TextStyle(color: pal.income, fontWeight: FontWeight.w600, fontSize: 13),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          IconButton(
+            key: Key('list.del.${it.name}'),
+            tooltip: 'Remove ${it.name}',
+            icon: Icon(Icons.close, color: pal.muted),
+            onPressed: () {
+              list.remove(it);
+              _say('Removed "${it.name}".');
+            },
+          ),
+        ],
+      ),
+    );
   }
 
   void _add(SalesBook sales) {
@@ -111,18 +202,77 @@ class _SalesScreenState extends State<SalesScreen> {
   Widget build(BuildContext context) {
     final model = ModelScope.of(context);
     final sales = model.sales;
+    final list = model.shopping;
     final watches = sales.watches;
     final offers = sales.offers;
     final signedIn = model.sync?.isConnected ?? false;
     final results = offers == null || (search.trim().isEmpty && shop == null) ? const <SaleItem>[] : sales.search(search, shop: shop);
     return Scaffold(
-      appBar: AppBar(title: const Text('Sales', style: TextStyle(fontWeight: FontWeight.w700))),
+      appBar: AppBar(title: const Text('Shopping', style: TextStyle(fontWeight: FontWeight.w700))),
       body: RefreshIndicator(
         onRefresh: () => Future.wait([model.loadOffers(force: true), model.pullSales(force: true)]),
         child: ListView(
           key: const Key('salesList'),
           padding: const EdgeInsets.only(bottom: 24),
           children: [
+            SectionCard(
+              title: 'Shopping list',
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('listInput'),
+                        controller: listInput,
+                        focusNode: listFocus,
+                        maxLength: 80,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _addToList(),
+                        decoration: const InputDecoration(
+                          hintText: 'e.g. mlijeko, kafa, banane',
+                          counterText: '',
+                          isDense: true,
+                          border: OutlineInputBorder(),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    FilledButton(key: const Key('listAdd'), onPressed: _addToList, child: const Text('Add')),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                if (list.items.isEmpty)
+                  const Muted('Nothing on the list. Add what you need: you\'ll see right away if a shop has it on sale.')
+                else
+                  for (final it in list.items) ...[
+                    _listRow(context, list, it),
+                    if (openItem == it.id)
+                      Padding(
+                        key: const Key('listOffers'),
+                        padding: const EdgeInsets.only(left: 48, bottom: 6),
+                        child: Column(children: [for (final o in list.offersFor(it).take(10)) _offer(context, o)]),
+                      ),
+                  ],
+                if (list.bought.isNotEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text('Bought (${list.bought.length})', style: Theme.of(context).textTheme.titleSmall),
+                  ),
+                  for (final it in list.bought.take(30)) _listRow(context, list, it),
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: TextButton(
+                      key: const Key('listClear'),
+                      onPressed: () {
+                        list.clearBought();
+                        _say('Cleared the bought items.');
+                      },
+                      child: const Text('Clear bought items'),
+                    ),
+                  ),
+                ],
+              ],
+            ),
             SectionCard(
               title: 'Watch list',
               children: [

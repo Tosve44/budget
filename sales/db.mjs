@@ -49,6 +49,17 @@ export function database(url, key, fetchImpl = fetch) {
     },
     offers: async () => (await readAll('sale_items')).map(fromRow),
     watches: () => readAll('sale_watches', 'deleted=is.false'),
+    // Open shopping-list items, as watches of their owner. Before the shopping-list migration is
+    // run the table is missing: then there are none.
+    async listWatches() {
+      try {
+        const items = await readAll('shopping_items', 'deleted=is.false&done=is.false&select=id,user_id,name');
+        return items.map((it) => ({ id: `list:${it.id}`, user_id: it.user_id, query: it.name, stores: [], max_price: null, list: true }));
+      } catch (e) {
+        if (/shopping_items|does not exist|PGRST205|42P01/.test(String(e.message))) return [];
+        throw e;
+      }
+    },
     subscriptions: () => readAll('push_subscriptions'),
     async sent() {
       return new Set((await readAll('sale_alerts_sent', 'select=user_id,item_id')).map((r) => `${r.user_id}|${r.item_id}`));

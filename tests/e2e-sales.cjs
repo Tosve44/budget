@@ -88,7 +88,7 @@ const web = async (url) => {
     await loaded(A.p);
     assert(await A.p.isHidden('#addBtn'), 'no + button on Sales');
     assert(await A.p.isHidden('#monthBar'), 'no month bar on Sales');
-    assert((await A.p.textContent('#title')) === 'Sales');
+    assert((await A.p.textContent('#title')) === 'Shopping');
     const note = await A.p.textContent('main');
     assert(/\d{3,} offers from Lidl, Mercator, Hofer and Tuš/.test(note), note.slice(-300));
     assert(note.includes('Add something to watch'));
@@ -268,9 +268,9 @@ const web = async (url) => {
     await D.ctx.close();
   });
 
-  await check('a notification tap (#sales) opens the Sales tab', async () => {
+  await check('a notification tap (#sales) opens the Shopping tab', async () => {
     await A.p.goto(`${APP}#sales`);
-    await A.p.waitForFunction(() => document.querySelector('#title').textContent === 'Sales');
+    await A.p.waitForFunction(() => document.querySelector('#title').textContent === 'Shopping');
     assert(await A.p.isVisible('[data-tab=sales].active'));
   });
 

@@ -11,6 +11,7 @@ import 'core/models.dart';
 import 'core/money.dart';
 import 'core/premium.dart';
 import 'core/sales.dart';
+import 'core/shopping.dart';
 import 'core/store.dart';
 import 'core/supabase.dart';
 import 'core/sync.dart';
@@ -147,7 +148,12 @@ class AppModel extends ChangeNotifier {
       now: this.now,
     );
     sales.listeners.add(notifyListeners);
+    shopping = ShoppingList(load: () => prefs.get('shopping.list'), save: (v) => prefs.set('shopping.list', v), sales: sales);
+    shopping.listeners.add(notifyListeners);
   }
+
+  /// The person's shopping list (checked against the offers).
+  late final ShoppingList shopping;
 
   /// Sale alerts: the watch list and the shops' offers.
   late final SalesBook sales;
@@ -159,6 +165,10 @@ class AppModel extends ChangeNotifier {
     final n = now();
     if (!force && _salesPulledAt != null && n.difference(_salesPulledAt!) < const Duration(minutes: 5)) return;
     _salesPulledAt = n;
+    // Each on its own: a missing table (migration not run yet) must not stop the other.
+    try {
+      await shopping.pullCloud();
+    } catch (_) {}
     try {
       await sales.pullCloud();
     } catch (_) {}
