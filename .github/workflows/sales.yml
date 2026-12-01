@@ -5,12 +5,17 @@
 # Needs two repository secrets (Settings > Secrets and variables > Actions):
 #   SUPABASE_URL         https://<project>.supabase.co
 #   SUPABASE_SECRET_KEY  the project's secret key (Supabase > Project Settings > API Keys)
-# Without them the daily run only reads the shops and reports what it found.
+# Without them the run only reads the shops and reports what it found.
+# Saves on main for: the morning schedule, a manual "Run workflow", and a merge to main (so a
+# change to a reader shows up in the apps right away). A pull request only reads.
 name: Sale alerts
 
 on:
   schedule:
     - cron: "15 4 * * *"   # 05:15 in Slovenia in winter, 06:15 in summer
+    # Second try: GitHub sometimes skips a scheduled run (it did on 1 Dec 2026). Running twice is
+    # harmless: offers are replaced, and an alert already sent is never sent again.
+    - cron: "47 5 * * *"   # 06:47 in Slovenia in winter, 07:47 in summer
   workflow_dispatch:
   push:
     branches: [main]
@@ -19,7 +24,8 @@ on:
     paths: ["sales/**", "supabase/migrations/**", "tests/backend/fake-supabase.cjs", "sales-ui.js", "app.js", "index.html", "styles.css", "sw.js", "tests/e2e-sales.cjs", "tests/e2e-shopping.cjs", ".github/workflows/sales.yml"]
 
 concurrency:
-  group: sales-${{ github.ref }}-${{ github.event_name }}
+  # One saving run at a time on main (schedule, manual and merge runs queue behind each other).
+  group: sales-${{ github.ref }}-${{ github.event_name == 'pull_request' && 'read' || 'save' }}
   cancel-in-progress: false
 
 jobs:
@@ -82,8 +88,8 @@ jobs:
         working-directory: sales
       - name: Read offers
         env:
-          SUPABASE_URL: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && secrets.SUPABASE_URL || '' }}
-          SUPABASE_SECRET_KEY: ${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' && secrets.SUPABASE_SECRET_KEY || '' }}
+          SUPABASE_URL: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.SUPABASE_URL || '' }}
+          SUPABASE_SECRET_KEY: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.SUPABASE_SECRET_KEY || '' }}
         run: node sales/run.mjs
       - name: Keep what was read (for a few days, to look into problems)
         if: always()
