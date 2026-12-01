@@ -17,6 +17,9 @@ const money = (s) => Number(String(s).replace(/[^\d,.-]/g, '').replace(/\.(?=\d{
   for (const devName of (process.env.DEVICES || 'iPhone SE,iPhone 13,iPhone 14 Pro Max').split(',')) {
     const ctx = await browser.newContext({ ...devices[devName], locale: 'sl-SI', timezoneId: 'Europe/Ljubljana' });
     const p = await ctx.newPage();
+    // The tests use fixed dates (October and November 2026), so "today" is fixed too: 20 November 2026.
+    await p.clock.install({ time: new Date('2026-11-20T10:00:00+01:00') });
+    await p.clock.resume();
     p.setDefaultTimeout(8000);
     const errors = [];
     p.on('pageerror', (e) => errors.push(e.message));
