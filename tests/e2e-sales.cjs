@@ -104,6 +104,20 @@ const web = async (url) => {
     if (SHOTS) await A.p.screenshot({ path: `${SHOTS}/sales-watch.png`, fullPage: true });
   });
 
+  await check('watching "jajca" finds eggs only, not Hofer\'s egg noodles or egg liqueur', async () => {
+    const all = await A.p.$$eval('.offer-row', (rs) => rs.length);
+    assert(all >= 2, 'offers are listed');
+    await A.p.fill('#offerSearch', 'jajčni');
+    await A.p.waitForFunction(() => /Jajčni liker/.test(document.querySelector('main').textContent));
+    await A.p.fill('#offerSearch', '');
+    await watch(A.p, 'jajca');
+    const rows = await groupItems(A.p, 'jajca');
+    assert(!rows || !rows.some((r) => /jajčn/i.test(r)), (rows || []).join('\n'));
+    await A.p.locator('.watch', { hasText: 'jajca' }).click();
+    await A.p.click('#delWatch');
+    await A.p.waitForFunction(() => ![...document.querySelectorAll('.watch-q')].some((e) => e.textContent === 'jajca'));
+  });
+
   await check('the same watch twice is one watch; empty text is refused', async () => {
     await A.p.fill('#watchInput', '  KAFA ');
     await A.p.press('#watchInput', 'Enter');

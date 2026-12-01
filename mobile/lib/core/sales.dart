@@ -2,12 +2,9 @@
 // which a daily job (sales/run.mjs) reads from Lidl, Mercator, Hofer and Tuš into Supabase.
 //
 // The matching rules are a copy of sales/match.js (used by the daily job and the web app), and
-// both are checked against sales/fixtures/match-cases.json so they always agree:
-// - Case, accents and punctuation are ignored: "Čokolada" = "cokolada".
-// - Every typed word must be found at the start of a word of the item's name or brand.
-// - Longer words also match without their last letter ("jajca" finds "jajce").
-// - Bosnian, Croatian and Serbian words find the Slovenian word the shops use ("kafa" finds "kava").
-// - Numbers and very short words must match a whole word ("5" is not "500 g").
+// both are checked against sales/fixtures/match-cases.json so they always agree. The watched word
+// must be the product itself: "jajca" finds "Jajca hlevske reje", not "Jajčni rezanci",
+// "Čokoladna jajčka" or "Rezanci z jajci". See sales/match.js for the full rules.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -37,8 +34,8 @@ class SaleMatch {
     'hljeb': ['kruh'], 'hleb': ['kruh'], 'hlijeb': ['kruh'],
     'jaja': ['jajc', 'jajca'], 'jaje': ['jajc', 'jajce'],
     'pelene': ['plenic'], 'pelena': ['plenic'],
-    'piletin': ['piscan', 'pisc'], 'pilec': ['piscan'], 'pile': ['piscan', 'pisc'], 'pilic': ['piscan'],
-    'svinjetin': ['svinjsk', 'svinj'], 'govedin': ['govej', 'govedin'], 'teletin': ['telecj', 'telet'],
+    'piletin': ['piscan', 'piscanec', 'piscancj'], 'pilec': ['piscan', 'piscanec'], 'pile': ['piscan', 'piscanec', 'piscancj'], 'pilic': ['piscan', 'piscanec'],
+    'svinjetin': ['svinjsk', 'svinjin'], 'govedin': ['govej', 'govedin'], 'teletin': ['telecj', 'teletin'],
     'ulje': ['olje'], 'secer': ['sladkor'], 'brasno': ['moka', 'moko'],
     'maslac': ['maslo'], 'puter': ['maslo'], 'pavlak': ['smetan'], 'vrhnj': ['smetan'],
     'pirinac': ['riz'], 'riza': ['riz'], 'tjestenin': ['testenin'], 'testenin': ['testenin'],
@@ -46,37 +43,121 @@ class SaleMatch {
     'jabuk': ['jabolk'], 'kruska': ['hrusk'], 'kruske': ['hrusk'], 'grozd': ['grozdj'], 'limun': ['limon'],
     'sapun': ['milo'], 'deterdzent': ['detergent', 'pralni'], 'omeksivac': ['mehcalec'],
     'sampon': ['sampon'], 'pasta': ['pasta'], 'cetkic': ['scetk', 'zobn'],
-    'toalet': ['toaletn'], 'salvet': ['servet', 'prtick'], 'maramic': ['robck', 'robc'],
+    'toalet': ['toaletn'], 'salvet': ['servet', 'prtick'], 'maramic': ['robck', 'robcek'],
     'sok': ['sok'], 'voda': ['voda', 'vod'], 'pivo': ['pivo', 'piv'], 'vino': ['vino', 'vin'],
     'sir': ['sir'], 'jogurt': ['jogurt'], 'cokolad': ['cokolad'], 'keks': ['keks', 'piskot'],
     'kobasic': ['klobas'], 'kobasica': ['klobas'], 'salam': ['salam'], 'sunka': ['sunk'], 'pecenica': ['hrenovk'],
-    'riba': ['rib'], 'tuna': ['tun'], 'tunjevin': ['tun'],
+    'riba': ['rib'], 'tuna': ['tun', 'tunin'], 'tunjevin': ['tun', 'tunin'],
   };
 
   static List<String> wordStems(String word) {
     final w = normalize(word).replaceAll(' ', '');
     if (w.isEmpty) return [];
     final stems = <String>{w};
-    if (w.length >= 5 && RegExp(r'[aeiou]$').hasMatch(w)) stems.add(w.substring(0, w.length - 1));
-    for (final e in synonyms.entries) {
-      final typed = e.key;
-      if (w == typed || (typed.length >= 4 && w.startsWith(typed)) || stems.contains(typed)) stems.addAll(e.value);
-    }
+    if (w.length >= 5 && _vowelEnd.hasMatch(w)) stems.add(w.substring(0, w.length - 1));
+    stems.addAll(_synonymStems(w));
     return stems.toList();
   }
 
-  /// True when every word of [query] is found in the item's name or brand.
+  static final _vowelEnd = RegExp(r'[aeiou]$');
+
+  static List<String> _synonymStems(String w) {
+    final own = w.length >= 5 && _vowelEnd.hasMatch(w) ? [w, w.substring(0, w.length - 1)] : [w];
+    final out = <String>{};
+    for (final e in synonyms.entries) {
+      final typed = e.key;
+      if (w == typed || (typed.length >= 4 && w.startsWith(typed)) || own.contains(typed)) out.addAll(e.value);
+    }
+    return out.toList();
+  }
+
+  /// Endings that only change the grammar of a word (jajce, jajca, jajci, ...).
+  static const _endings = {'', 'a', 'e', 'i', 'o', 'u', 'om', 'em', 'ih', 'ah', 'am', 'mi', 'ami', 'ama'};
+  /// After these words the name describes something else: "Rezanci z jajci".
+  static const _links = {'z', 's', 'za', 'v', 'iz', 'na', 'in', 'ali', 'brez', 'ob', 'pri', 'po', 'od', 'do', 'k', 'h', 'ter', 'with', 'und', 'mit'};
+  /// Candy words that turn a product into a sweet: "Čokoladno jajce".
+  static const _candy = ['cokoladn', 'kakavov', 'kakavn', 'marcipan', 'sladkorn', 'zelatinast', 'zelejn'];
+  /// Body care: "Mleko za telo". Food words there are not the food.
+  static final _care = RegExp(r'\bza (telo|obraz|roke|noge|lase|lasje|prhanje|tusiranje|kopel|soncenje|po soncenju|britje|po britju|nego|ustnice|ciscenje|odstranjevanje|otroke in odrasle)\b');
+  static const _food = ['mlek', 'olj', 'masl', 'med', 'jogurt', 'kav', 'cokolad', 'kokos', 'mandelj', 'smetan', 'sir', 'maslin', 'riz', 'ovs', 'jajc', 'limon', 'jabolk'];
+
+  static String _plain(String s) => unorm.nfd(s).replaceAll(_marks, '').replaceAll('đ', 'd').replaceAll('Đ', 'D');
+
+  static List<({String w, bool head, bool brand})> _itemWords(String name, String? brand) {
+    final out = <({String w, bool head, bool brand})>[];
+    final noBrand = normalize(brand).isEmpty;
+    final parts = name.split(',');
+    for (var pi = 0; pi < parts.length; pi++) {
+      var head = pi == 0;
+      final raws = _plain(parts[pi]).split(RegExp('[^A-Za-z0-9]+')).where((r) => r.isNotEmpty).toList();
+      for (var i = 0; i < raws.length; i++) {
+        final raw = raws[i];
+        final w = raw.toLowerCase();
+        if (_links.contains(w)) head = false;
+        final isBrand = noBrand && RegExp('^[A-Z]').hasMatch(raw) && !(pi == 0 && i == 0) && !RegExp(r'^\d').hasMatch(raw) && w.length > 1;
+        out.add((w: w, head: head, brand: isBrand));
+      }
+    }
+    for (final w in normalize(brand).split(' ').where((w) => w.isNotEmpty)) {
+      out.add((w: w, head: false, brand: true));
+    }
+    return out;
+  }
+
+  /// Levenshtein distance is at most one.
+  static bool _oneTypo(String a, String b) {
+    if (a == b) return true;
+    if ((a.length - b.length).abs() > 1) return false;
+    var i = 0;
+    while (i < a.length && i < b.length && a[i] == b[i]) {
+      i++;
+    }
+    if (a.length == b.length) return i >= a.length || a.substring(i + 1) == b.substring(i + 1);
+    return a.length > b.length ? a.substring(i + 1) == b.substring(i) : a.substring(i) == b.substring(i + 1);
+  }
+
+  static bool _isShort(String t) => RegExp(r'^\d+$').hasMatch(t) || t.length <= 2;
+
+  static bool _wordMatch(String t, List<String> stems, String w) {
+    bool ends(String s) => w.startsWith(s) && _endings.contains(w.substring(s.length));
+    if (_isShort(t)) return w == t || stems.any((s) => s != t && ends(s));
+    final cutStem = t.substring(0, t.length - 1);
+    final cut = t.length >= 5 && _vowelEnd.hasMatch(t) && !_synonymStems(t).contains(cutStem) ? cutStem : null;
+    return stems.any((s) => ends(s) && !(s == cut && w == s));
+  }
+
+  /// True when the item is what the person typed: every typed word is a whole word of the name
+  /// or brand, and at least one is the product itself (or the brand). See sales/match.js.
   static bool matches(String query, String name, [String? brand]) {
     final typed = normalize(query).split(' ').where((w) => w.isNotEmpty).toList();
     if (typed.isEmpty) return false;
-    final words = normalize('$name ${brand ?? ''}').split(' ').where((w) => w.isNotEmpty).toList();
-    return typed.every((t) {
+    final words = _itemWords(name, brand);
+    final found = <List<int>>[];
+    for (final t in typed) {
       final stems = wordStems(t);
-      if (RegExp(r'^\d+$').hasMatch(t) || t.length <= 2) {
-        return words.contains(t) || stems.any((s) => s != t && words.any((w) => w.startsWith(s)));
+      final f = <int>[];
+      for (var i = 0; i < words.length; i++) {
+        final x = words[i];
+        if (_wordMatch(t, stems, x.w) || (x.brand && t.length >= 7 && t[0] == x.w[0] && _oneTypo(t, x.w))) f.add(i);
       }
-      return stems.any((s) => words.any((w) => w.startsWith(s)));
-    });
+      if (f.isEmpty) return false;
+      found.add(f);
+    }
+    final content = [for (var ti = 0; ti < typed.length; ti++) if (!_isShort(typed[ti])) ti];
+    if (content.isEmpty) return true;
+    bool covered(int i) => found.any((f) => f.contains(i));
+    final careFor = _care.firstMatch(normalize(name))?.group(1)?.split(' ');
+    final care = careFor != null && !careFor.any((c) => [for (var i = 0; i < words.length; i++) if (words[i].w == c && covered(i)) i].isNotEmpty);
+    return content.any((ti) => found[ti].any((i) {
+      final x = words[i];
+      if (x.brand) return true;
+      if (!x.head) return false;
+      if (care && _food.any((f) => x.w.startsWith(f))) return false;
+      for (var j = 0; j < i; j++) {
+        if (words[j].head && _candy.any((c) => words[j].w.startsWith(c)) && !covered(j)) return false;
+      }
+      return true;
+    }));
   }
 
   static bool watchMatches(SaleWatch w, SaleItem it, {String? today}) {
