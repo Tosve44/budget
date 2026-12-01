@@ -80,7 +80,13 @@ export async function runJob({ db, webpush, fetchPage = fetchText, now = new Dat
 if (import.meta.url === `file://${process.argv[1]}`) {
   const url = process.env.SUPABASE_URL;
   const key = process.env.SUPABASE_SECRET_KEY;
+  // Half a setup means a secret is missing or misnamed: say so loudly instead of quietly not saving.
+  if (!url !== !key) {
+    console.error(`Not saving: ${url ? 'SUPABASE_SECRET_KEY' : 'SUPABASE_URL'} is empty. Check the repository secrets.`);
+    process.exit(1);
+  }
   const db = url && key ? database(url, key) : null;
+  console.log(db ? `Saving to ${new URL(url).host}` : 'Only reading (nothing is saved or sent)');
   const webpush = db ? (await import('web-push')).default : null;
   const out = await runJob({ db, webpush });
   mkdirSync(new URL('./out/', import.meta.url), { recursive: true });

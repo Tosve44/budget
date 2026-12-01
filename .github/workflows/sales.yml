@@ -3,7 +3,7 @@
 # matches a new offer. Free on GitHub's machines (public repository). See sales/README.md.
 #
 # Needs two repository secrets (Settings > Secrets and variables > Actions):
-#   SUPABASE_URL         https://<project>.supabase.co
+#   SUPABASE_URL         https://<project>.supabase.co (optional: defaults to the app's project)
 #   SUPABASE_SECRET_KEY  the project's secret key (Supabase > Project Settings > API Keys)
 # Without them the run only reads the shops and reports what it found.
 # Saves on main for: the morning schedule, a manual "Run workflow", and a merge to main (so a
@@ -88,7 +88,8 @@ jobs:
         working-directory: sales
       - name: Read offers
         env:
-          SUPABASE_URL: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.SUPABASE_URL || '' }}
+          # The project address is public (it is in config.js too), so a missing secret falls back to it.
+          SUPABASE_URL: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && (secrets.SUPABASE_URL || vars.SUPABASE_URL || 'https://ybhtnizbppamcaqavfrx.supabase.co') || '' }}
           SUPABASE_SECRET_KEY: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && secrets.SUPABASE_SECRET_KEY || '' }}
         run: node sales/run.mjs
       - name: Keep what was read (for a few days, to look into problems)
